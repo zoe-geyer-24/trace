@@ -4,7 +4,7 @@ The `ios/` folder is a native iOS app (built with [Capacitor](https://capacitorj
 
 ## How it's wired
 
-- `capacitor.config.json` (repo root) points the shell at the deployed web app via `server.url`. It currently uses the test deployment `https://trace-one-bay.vercel.app`. **Before submitting, change this to the production deployment URL** and run `npx cap sync ios`.
+- `capacitor.config.json` (repo root) points the shell at the deployed web app via `server.url`. It points at the production deployment `https://trace-kohl.vercel.app` (Zoe's Vercel project, auto-deploys from `main`). After changing it, run `npx cap sync ios` and rebuild.
 - `appId` is `com.zoegeyer.trace`. This becomes the bundle ID. You can change it to anything you like **before** the first App Store submission; after the app is published it can never change.
 - `ios-shell/` is a tiny offline-fallback page shown only if the device has no connection at launch.
 - App icons and splash screens were generated from `assets/logo.png` (the newspaper-style Trace icon on paper `#f7f3e9`). To regenerate: `npx @capacitor/assets generate --ios --iconBackgroundColor '#f7f3e9' --splashBackgroundColor '#f7f3e9'`.
