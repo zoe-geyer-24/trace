@@ -2,7 +2,8 @@
 import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import Header from "../../components/Header";
-import { getMyProfile, getFollowing, getAllProfiles, getFeed, follow, unfollow, getReviewCountFor } from "../../lib/db";
+import { getMyProfile, getFollowing, getAllProfiles, getFeed, getFriendsRecs, follow, unfollow, getReviewCountFor } from "../../lib/db";
+import { fmtAvg } from "../../components/ui";
 import { getBlockedIds, filterBlocked } from "../../lib/moderation";
 import { ModerationLinks } from "../../components/Moderation";
 
@@ -12,6 +13,8 @@ export default function FollowingPage() {
   const [following, setFollowing] = useState([]);
   const [people, setPeople] = useState([]);
   const [feed, setFeed] = useState([]);
+  const [picks, setPicks] = useState([]);
+  const [tab, setTab] = useState("recent");
   const router = useRouter();
 
   async function load() {
@@ -22,6 +25,7 @@ export default function FollowingPage() {
     const all = filterBlocked((await getAllProfiles()).filter(u => u.id !== p.id), blocked, "id");
     const withCounts = await Promise.all(all.map(async u => ({ ...u, count: await getReviewCountFor(u.id) })));
     setPeople(withCounts);
+    setPicks(await getFriendsRecs(f));
     setFeed(filterBlocked(await getFeed(f), blocked));
   }
   useEffect(() => { load(); }, []);
@@ -42,8 +46,30 @@ export default function FollowingPage() {
     <div className="wrap">
       <Header />
       <div className="view">
-        <div className="list-head">Recent activity from people you follow</div>
-        {feed.length === 0
+        <div className="map-toggle" style={{ marginBottom: 20 }}>
+          <button className={"overall " + (tab === "recent" ? "on" : "")} onClick={() => setTab("recent")}>Recent</button>
+          <button className={"gf " + (tab === "picks" ? "on" : "")} onClick={() => setTab("picks")}>Top picks</button>
+        </div>
+
+        {tab === "picks" && <>
+          <div className="list-head">Safest places from people you follow</div>
+          <div className="sub" style={{ marginBottom: 16 }}>Everyone you follow who reviewed these scored them 7 or higher for gluten safety, and no one reported getting glutened.</div>
+          {picks.length === 0
+            ? <div className="empty"><div className="big">No top picks yet.</div>{following.length ? "They'll show up here when people you follow rate places 7+ for gluten safety." : "Follow some people below to see their safest places."}</div>
+            : <div className="rlist">{picks.map(r => (
+                <div key={r.id} className="rcard" onClick={() => router.push("/restaurant/" + r.id)}>
+                  <div><h3 className="rcard-name">{r.name}</h3>
+                    <div className="rcard-meta">{[r.neighborhood, r.cuisine].filter(Boolean).join(" · ")}</div>
+                    <div className="react-line" style={{ color: "var(--rye-deep)" }}>Rated by {r.by.slice(0, 3).join(", ")}{r.by.length > 3 ? ` +${r.by.length - 3}` : ""}</div></div>
+                  <div className="rcard-scores">
+                    <div className="score-box"><div className="score-label">Friends' GF safety</div><div className="score-num gf-num">{fmtAvg(r.friendsGf)}</div></div>
+                  </div>
+                </div>
+              ))}</div>}
+        </>}
+
+        {tab === "recent" && <div className="list-head">Recent activity from people you follow</div>}
+        {tab === "recent" && (feed.length === 0
           ? <div className="empty"><div className="big">Quiet in here.</div>{following.length ? "The people you follow haven't reviewed anywhere yet." : "Follow some people below to fill this feed."}</div>
           : feed.map(r => (
             <div key={r.id} className="feed-item" onClick={() => router.push("/restaurant/" + r.restaurant_id)}>
@@ -55,7 +81,7 @@ export default function FollowingPage() {
               {r.body && <div style={{ fontSize: 15, lineHeight: 1.55, marginTop: 6 }}>{r.body.slice(0, 180)}{r.body.length > 180 ? "…" : ""}</div>}
               <div style={{ fontFamily: "'Helvetica Neue',Arial,sans-serif", fontSize: 11, color: "#8a7d6b", marginTop: 8 }}>{new Date(r.created_at).toLocaleDateString("en-US", { month: "short", day: "numeric", year: "numeric" })}</div>
             </div>
-          ))}
+          )))}
 
         <div className="list-head">Find people to follow</div>
         {people.length === 0

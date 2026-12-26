@@ -4,8 +4,8 @@ import { useRouter } from "next/navigation";
 import Header from "../components/Header";
 import { fmtAvg } from "../components/ui";
 import {
-  getRestaurants, findOrCreateFromFoursquare, getMyProfile,
-  getPeople, getFollowing, follow, unfollow, getFriendsRecs, getGlutenFriendly
+  findOrCreateFromFoursquare, getMyProfile,
+  getPeople, getFollowing, follow, unfollow, getGlutenFriendly
 } from "../lib/db";
 
 const RECENT_KEY = { restaurants: "trace_recent_rest", people: "trace_recent_people" };
@@ -19,21 +19,14 @@ function saveRecent(mode, term) {
   } catch {}
 }
 
-const CATS = [
-  { key: "friends", label: "Friends' recs" },
-  { key: "gf", label: "Gluten friendly" },
-];
-
 const SENS = ["All", "Celiac disease", "Non-celiac gluten sensitivity", "Wheat allergy", "Gluten ataxia", "Dermatitis herpetiformis", "Avoiding by choice"];
 
-export default function BrowsePage() {
-  const [rests, setRests] = useState([]);
+export default function SearchPage() {
   const [me, setMe] = useState(null);
   const [people, setPeople] = useState([]);
   const [following, setFollowing] = useState([]);
-  const [cat, setCat] = useState(null);
-  const [friendsRecs, setFriendsRecs] = useState(null);
-  const [gfPlaces, setGfPlaces] = useState(null);
+  const [safest, setSafest] = useState(null);
+  const [showAll, setShowAll] = useState(false);
 
   // search-mode state
   const [searchOpen, setSearchOpen] = useState(false);
@@ -49,7 +42,7 @@ export default function BrowsePage() {
   const router = useRouter();
 
   useEffect(() => {
-    getRestaurants().then(setRests);
+    getGlutenFriendly().then(setSafest);
     getMyProfile().then(async p => { setMe(p); if (p) setFollowing(await getFollowing(p.id)); });
     getPeople().then(setPeople);
   }, []);
@@ -69,13 +62,6 @@ export default function BrowsePage() {
       setSearching(false);
     }, 300);
   }, [term, smode, loc, nearMe]);
-
-  async function pickCat(key) {
-    if (cat === key) { setCat(null); return; }
-    setCat(key);
-    if (key === "friends" && friendsRecs === null && me) setFriendsRecs(await getFriendsRecs(me.id));
-    if (key === "gf" && gfPlaces === null) setGfPlaces(await getGlutenFriendly());
-  }
 
   async function pickPlace(p) {
     saveRecent("restaurants", term);
@@ -102,26 +88,11 @@ export default function BrowsePage() {
   function openSearch() { locate(); setSearchOpen(true); setSmode("restaurants"); setTerm(""); setFsqResults([]); }
   function closeSearch() { setSearchOpen(false); setTerm(""); setFsqResults([]); }
 
-  const rated = rests.filter(r => r.scores && r.scores.review_count > 0);
-  const ratedSorted = rated.slice().sort((a, b) => (b.scores.avg_gf ?? -1) - (a.scores.avg_gf ?? -1));
-  const gfTopFallback = ratedSorted;
-
   const matchSens = p => sensFilter === "All" || p.sensitivity === sensFilter;
   const peopleMatches = people.filter(p =>
     matchSens(p) && term.trim().length >= 1 && (p.username || "").toLowerCase().includes(term.trim().toLowerCase())
   );
   const suggestedPeople = people.filter(p => (!me || p.id !== me.id) && matchSens(p)).slice(0, 8);
-
-  const RestCard = ({ r }) => (
-    <div className="rcard" onClick={() => router.push("/restaurant/" + r.id)}>
-      <div><h3 className="rcard-name">{r.name}</h3>
-        <div className="rcard-meta">{[r.neighborhood, r.cuisine].filter(Boolean).join(" · ")}</div></div>
-      <div className="rcard-scores">
-        <div className="score-box"><div className="score-label">Overall</div><div className={"score-num overall-num " + (r.scores?.avg_overall == null ? "none" : "")}>{fmtAvg(r.scores?.avg_overall)}</div></div>
-        <div className="score-box"><div className="score-label">GF Safety</div><div className={"score-num gf-num " + (r.scores?.avg_gf == null ? "none" : "")}>{fmtAvg(r.scores?.avg_gf)}</div></div>
-      </div>
-    </div>
-  );
 
   const PersonRow = ({ p }) => {
     const isMe = me && me.id === p.id;
@@ -142,43 +113,6 @@ export default function BrowsePage() {
       </div>
     );
   };
-
-  function renderCategory() {
-    if (cat === "gf") {
-      if (gfPlaces === null) return <div className="loading">Loading…</div>;
-      return gfPlaces.length
-        ? <div className="rlist">{gfPlaces.map(r => (
-            <div key={r.id} className="rcard" onClick={() => router.push("/restaurant/" + r.id)}>
-              <div style={{ flex: 1 }}>
-                <h3 className="rcard-name">{r.name}</h3>
-                <div className="rcard-meta">{[r.neighborhood, r.cuisine].filter(Boolean).join(" · ")}</div>
-                {r.features.length > 0 && <div className="gf-features">{r.features.map((f, i) => <span key={i} className="gf-feat">{f}</span>)}</div>}
-              </div>
-              <div className="rcard-scores">
-                <div className="score-box"><div className="score-label">GF Safety</div><div className="score-num gf-num">{fmtAvg(r.scores?.avg_gf)}</div></div>
-              </div>
-            </div>
-          ))}</div>
-        : <div className="list-empty">No places rated 8+ for GF safety yet. Keep reviewing!</div>;
-    }
-    if (cat === "friends") {
-      if (!me) return <div className="list-empty">Sign in to see what people you follow recommend.</div>;
-      if (friendsRecs === null) return <div className="loading">Loading…</div>;
-      return friendsRecs.length
-        ? <div className="rlist">{friendsRecs.map(r => (
-            <div key={r.id} className="rcard" onClick={() => router.push("/restaurant/" + r.id)}>
-              <div><h3 className="rcard-name">{r.name}</h3>
-                <div className="rcard-meta">{[r.neighborhood, r.cuisine].filter(Boolean).join(" · ")}</div>
-                <div className="react-line" style={{ color: "var(--rye-deep)" }}>Liked by {r.by.slice(0, 3).join(", ")}{r.by.length > 3 ? ` +${r.by.length - 3}` : ""}</div></div>
-              <div className="rcard-scores">
-                <div className="score-box"><div className="score-label">GF Safety</div><div className="score-num gf-num">{r.bestGf}</div></div>
-              </div>
-            </div>
-          ))}</div>
-        : <div className="list-empty">Follow some people who review places, and their top picks show up here.</div>;
-    }
-    return null;
-  }
 
   // ---- SEARCH TAKEOVER ----
   if (searchOpen) {
@@ -252,7 +186,7 @@ export default function BrowsePage() {
     );
   }
 
-  // ---- MAIN BROWSE ----
+  // ---- MAIN SEARCH PAGE ----
   return (
     <div className="wrap">
       <Header />
@@ -262,21 +196,26 @@ export default function BrowsePage() {
           Search restaurants or people…
         </div>
 
-        <div className="cat-row">
-          {CATS.map(c => (
-            <button key={c.key} className={"cat-btn " + (cat === c.key ? "on" : "")} onClick={() => pickCat(c.key)}>{c.label}</button>
-          ))}
-        </div>
-
-        {cat ? renderCategory() : (
-          rated.length === 0
-            ? <div className="empty"><div className="big">No reviewed places yet.</div>Tap search to find any NYC restaurant and be the first to rate it.</div>
-            : <>
-                <div className="list-head" style={{ marginTop: 0 }}>Current top 5 places for gluten safety in NYC</div>
-                <div className="rlist">{ratedSorted.slice(0, 5).map(r => <RestCard key={r.id} r={r} />)}</div>
-                <div className="list-empty" style={{ marginTop: 16 }}>Search above or tap a category to find more places.</div>
-              </>
-        )}
+        <div className="list-head" style={{ marginTop: 0 }}>Safest places</div>
+        <div className="sub" style={{ marginBottom: 16 }}>Rated 8 or higher for gluten safety by the Trace community.</div>
+        {safest === null
+          ? <div className="loading">Loading…</div>
+          : safest.length === 0
+            ? <div className="empty"><div className="big">No places rated 8+ yet.</div>Search for a restaurant above and be the first to rate it.</div>
+            : <div className="rlist">{(showAll ? safest : safest.slice(0, 10)).map(r => (
+                <div key={r.id} className="rcard" onClick={() => router.push("/restaurant/" + r.id)}>
+                  <div style={{ flex: 1 }}>
+                    <h3 className="rcard-name">{r.name}</h3>
+                    <div className="rcard-meta">{[r.neighborhood, r.cuisine].filter(Boolean).join(" · ")}</div>
+                    {r.features.length > 0 && <div className="gf-features">{r.features.map((f, i) => <span key={i} className="gf-feat">{f}</span>)}</div>}
+                  </div>
+                  <div className="rcard-scores">
+                    <div className="score-box"><div className="score-label">Overall</div><div className={"score-num overall-num " + (r.scores?.avg_overall == null ? "none" : "")}>{fmtAvg(r.scores?.avg_overall)}</div></div>
+                    <div className="score-box"><div className="score-label">GF Safety</div><div className="score-num gf-num">{fmtAvg(r.scores?.avg_gf)}</div></div>
+                  </div>
+                </div>
+              ))}</div>}
+        {!showAll && safest && safest.length > 10 && <button className="btn-link" style={{ marginTop: 16 }} onClick={() => setShowAll(true)}>Show all {safest.length}</button>}
       </div>
     </div>
   );

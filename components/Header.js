@@ -36,7 +36,7 @@ export default function Header() {
         <div className="subtitle">Because the difference between safe and sorry is measured in traces. Two scores out of ten: how good, and how safe.</div>
       </header>
       <nav className="nav">
-        {tab("/", "Browse")}
+        {tab("/", "Search")}
         {tab("/map", "Map")}
         {tab("/recommendations", "For You")}
         {tab("/following", "Following")}
