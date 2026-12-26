@@ -1,6 +1,11 @@
 import "./globals.css";
  
+const SITE = process.env.VERCEL_ENV === "preview" && process.env.VERCEL_URL
+  ? "https://" + process.env.VERCEL_URL
+  : "https://trace-kohl.vercel.app";
+
 export const metadata = {
+  metadataBase: new URL(SITE),
   title: "Trace — Gluten-Free New York",
   description: "NYC restaurants rated by people who can't cheat. Two scores out of ten: how good, and how safe.",
   appleWebApp: {

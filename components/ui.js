@@ -26,3 +26,20 @@ export function ScorePair({ scores, size }) {
     </div>
   );
 }
+
+export function monthYear(d) {
+  return new Date(d).toLocaleDateString("en-US", { month: "short", year: "numeric" });
+}
+
+// Kitchens change, so older ratings get flagged.
+export function LastReviewed({ date }) {
+  if (!date) return null;
+  const old = Date.now() - new Date(date).getTime() > 365 * 86400000;
+  return <div className="last-reviewed">Last reviewed {monthYear(date)}{old ? ". Over a year ago, so check with the restaurant." : ""}</div>;
+}
+
+export function GlutenWarning({ scores }) {
+  const bad = scores?.reacted_bad || 0;
+  if (!bad) return null;
+  return <div className="react-line"><span className="bad">⚠ {bad} {bad === 1 ? "person" : "people"} got glutened here</span></div>;
+}

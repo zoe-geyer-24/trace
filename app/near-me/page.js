@@ -2,6 +2,7 @@
 import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import Header from "../../components/Header";
+import { GlutenWarning } from "../../components/ui";
 import { getRestaurants } from "../../lib/db";
 
 export default function NearMePage() {
@@ -68,6 +69,7 @@ export default function NearMePage() {
                         {(r.neighborhood || r.cuisine) && " · "}
                         <span className="near-dist">{r._dist.toFixed(1)} mi away</span>
                       </div>
+                      <GlutenWarning scores={r.scores} />
                     </div>
                     <div className="near-scores">
                       <div className="score-box">
