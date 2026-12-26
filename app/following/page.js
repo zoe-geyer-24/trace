@@ -2,8 +2,8 @@
 import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import Header from "../../components/Header";
-import { getMyProfile, getFollowing, getAllProfiles, getFeed, getFriendsRecs, follow, unfollow, getReviewCountFor } from "../../lib/db";
-import { fmtAvg } from "../../components/ui";
+import { getMyProfile, getFollowing, getAllProfiles, getFeed, getFriendsRecs, withPhotos, follow, unfollow, getReviewCountFor } from "../../lib/db";
+import { PlaceCard } from "../../components/PlaceCard";
 import { getBlockedIds, filterBlocked } from "../../lib/moderation";
 import { ModerationLinks } from "../../components/Moderation";
 
@@ -25,7 +25,7 @@ export default function FollowingPage() {
     const all = filterBlocked((await getAllProfiles()).filter(u => u.id !== p.id), blocked, "id");
     const withCounts = await Promise.all(all.map(async u => ({ ...u, count: await getReviewCountFor(u.id) })));
     setPeople(withCounts);
-    setPicks(await getFriendsRecs(f));
+    setPicks(await withPhotos(await getFriendsRecs(f), blocked));
     setFeed(filterBlocked(await getFeed(f), blocked));
   }
   useEffect(() => { load(); }, []);
@@ -56,16 +56,8 @@ export default function FollowingPage() {
           <div className="sub" style={{ marginBottom: 16 }}>Everyone you follow who reviewed these scored them 7 or higher for gluten safety, and no one reported getting glutened.</div>
           {picks.length === 0
             ? <div className="empty"><div className="big">No top picks yet.</div>{following.length ? "They'll show up here when people you follow rate places 7+ for gluten safety." : "Follow some people below to see their safest places."}</div>
-            : <div className="rlist">{picks.map(r => (
-                <div key={r.id} className="rcard" onClick={() => router.push("/restaurant/" + r.id)}>
-                  <div><h3 className="rcard-name">{r.name}</h3>
-                    <div className="rcard-meta">{[r.neighborhood, r.cuisine].filter(Boolean).join(" · ")}</div>
-                    <div className="react-line" style={{ color: "var(--rye-deep)" }}>Rated by {r.by.slice(0, 3).join(", ")}{r.by.length > 3 ? ` +${r.by.length - 3}` : ""}</div></div>
-                  <div className="rcard-scores">
-                    <div className="score-box"><div className="score-label">Friends' GF safety</div><div className="score-num gf-num">{fmtAvg(r.friendsGf)}</div></div>
-                  </div>
-                </div>
-              ))}</div>}
+            : <div className="rlist">{picks.map(r => <PlaceCard key={r.id} r={r} safety={r.friendsGf} safetyLabel="Friends"
+                note={<div className="pc-meta">Rated by {r.by.slice(0, 3).join(", ")}{r.by.length > 3 ? ` +${r.by.length - 3}` : ""}</div>} />)}</div>}
         </>}
 
         {tab === "recent" && <div className="list-head">Recent activity from people you follow</div>}

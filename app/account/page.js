@@ -2,11 +2,14 @@
 import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import Header from "../../components/Header";
-import { fmtAvg } from "../../components/ui";
+import Link from "next/link";
+import { PlaceCard } from "../../components/PlaceCard";
+import { NewList } from "../../components/Lists";
+import { getCustomLists, createList, shareLink, listPath } from "../../lib/lists";
 import {
   getMyProfile, getMyLists, getFollowing, getFollowerCount,
   getRestaurants, uploadAvatar, updateProfile, getMyReviewedPlaces,
-  deleteMyAccount, getAllProfiles, signOut
+  deleteMyAccount, getAllProfiles, signOut, withPhotos
 } from "../../lib/db";
 import { getBlockedIds, unblockUser } from "../../lib/moderation";
 
@@ -23,11 +26,16 @@ export default function AccountPage() {
   const [followingN, setFollowingN] = useState(0);
   const [followerN, setFollowerN] = useState(0);
   const [rests, setRests] = useState([]);
+  const [photos, setPhotos] = useState({});
   const [showEdit, setShowEdit] = useState(false);
   const [showDelete, setShowDelete] = useState(false);
   const [blockedUsers, setBlockedUsers] = useState([]);
   const [shareMsg, setShareMsg] = useState("");
-  const [beenTab, setBeenTab] = useState("overall");
+  const [tab, setTab] = useState("been");
+  const [sortBy, setSortBy] = useState("overall");
+  const [custom, setCustom] = useState(null);
+  const [listErr, setListErr] = useState("");
+  const [busy, setBusy] = useState(false);
   const router = useRouter();
 
   async function load() {
@@ -39,10 +47,13 @@ export default function AccountPage() {
       getFollowerCount(p.id), getRestaurants(), getBlockedIds(),
     ]);
     setReviewed(reviewed);
+    getCustomLists().then(setCustom).catch(e => { setCustom([]); setListErr(e.message); });
     setWantIds(lists.want);
     setFollowingN(following.length);
     setFollowerN(followerN);
     setRests(rests);
+    const seenPhotos = await withPhotos([...reviewed, ...lists.want.map(id => rests.find(r => r.id === id)).filter(Boolean)], blockedIds);
+    setPhotos(Object.fromEntries(seenPhotos.map(p => [p.id, p.photo])));
     if (blockedIds.length) {
       const all = await getAllProfiles();
       setBlockedUsers(blockedIds.map(id => all.find(u => u.id === id) || { id, username: "Deleted user" }));
@@ -55,16 +66,13 @@ export default function AccountPage() {
   }
   useEffect(() => { load(); }, []);
 
-  function shareProfile() {
-    const url = window.location.origin + "/u/" + encodeURIComponent(me.username);
-    if (navigator.share) {
-      navigator.share({ title: "My Trace profile", url }).catch(() => {});
-    } else {
-      navigator.clipboard.writeText(url).then(() => {
-        setShareMsg("Link copied!");
-        setTimeout(() => setShareMsg(""), 2500);
-      });
-    }
+  async function shareProfile() {
+    setShareMsg(await shareLink("My Trace profile", "/u/" + encodeURIComponent(me.username)));
+    setTimeout(() => setShareMsg(""), 2500);
+  }
+  async function newList(name) {
+    setBusy(true); setListErr("");
+    try { setCustom(await createList(name)); return true; } catch (e) { setListErr(e.message); return false; } finally { setBusy(false); }
   }
 
   if (loaded && !me) return (
@@ -78,116 +86,70 @@ export default function AccountPage() {
   const byId = id => rests.find(r => r.id === id);
   const wantPlaces = wantIds.map(byId).filter(Boolean);
 
-  const byOverall = reviewed.slice().sort((a, b) => (b.myOverall ?? -1) - (a.myOverall ?? -1));
-  const hasGf = r => r.myGf != null;
-  const safe = reviewed.filter(r => hasGf(r) && r.myGf >= 8).sort((a, b) => b.myGf - a.myGf);
-  const okay = reviewed.filter(r => hasGf(r) && r.myGf >= 5 && r.myGf < 8).sort((a, b) => b.myGf - a.myGf);
-  const unsafe = reviewed.filter(r => hasGf(r) && r.myGf < 5).sort((a, b) => b.myGf - a.myGf);
-  const noGf = reviewed.filter(r => !hasGf(r));
-
-  const PlaceRow = ({ r, rank }) => (
-    <div className="rcard" onClick={() => router.push("/restaurant/" + r.id)}>
-      <div style={{ display: "flex", alignItems: "center", gap: 16 }}>
-        {rank != null && <div className="rank-badge">{rank}</div>}
-        <div>
-          <h3 className="rcard-name" style={{ fontSize: 19 }}>{r.name}</h3>
-          <div className="rcard-meta">{[r.neighborhood, r.cuisine].filter(Boolean).join(" · ")}</div>
-        </div>
-      </div>
-      <div className="rcard-scores">
-        <div className="score-box"><div className="score-label">Your Overall</div><div className="score-num overall-num" style={{ fontSize: 20 }}>{r.myOverall ?? "–"}</div></div>
-        <div className="score-box"><div className="score-label">Your GF</div><div className="score-num gf-num" style={{ fontSize: 20 }}>{r.myGf ?? "–"}</div></div>
-      </div>
-    </div>
-  );
-
-  const SafetyGroup = ({ title, cls, items }) => (
-    <div style={{ marginBottom: 26 }}>
-      <div className={"safety-group-head " + cls}>{title}<span className="safety-group-count">{items.length}</span></div>
-      {items.length
-        ? <div className="rlist">{items.map(r => <PlaceRow key={r.id} r={r} />)}</div>
-        : <div className="list-empty">None yet.</div>}
-    </div>
-  );
-
-  const WantCard = ({ r }) => (
-    <div className="rcard" onClick={() => router.push("/restaurant/" + r.id)}>
-      <div><h3 className="rcard-name" style={{ fontSize: 19 }}>{r.name}</h3>
-        <div className="rcard-meta">{[r.neighborhood, r.cuisine].filter(Boolean).join(" · ")}</div></div>
-      <div className="rcard-scores">
-        <div className="score-box"><div className="score-label">Overall</div><div className={"score-num overall-num " + (r.scores?.avg_overall == null ? "none" : "")} style={{ fontSize: 20 }}>{fmtAvg(r.scores?.avg_overall)}</div></div>
-        <div className="score-box"><div className="score-label">GF Safety</div><div className={"score-num gf-num " + (r.scores?.avg_gf == null ? "none" : "")} style={{ fontSize: 20 }}>{fmtAvg(r.scores?.avg_gf)}</div></div>
-      </div>
-    </div>
-  );
+  const been = reviewed.slice().sort(sortBy === "overall"
+    ? (a, b) => (b.myOverall ?? -1) - (a.myOverall ?? -1)
+    : (a, b) => (b.myGf ?? -1) - (a.myGf ?? -1));
+  const pic = r => ({ ...r, photo: photos[r.id] });
+  const TABS = [["been", "Been there", reviewed.length], ["want", "Want to go", wantPlaces.length], ["lists", "My lists", custom?.length ?? 0]];
 
   return (
     <div className="wrap">
       <Header />
       <div className="view">
-
-        <div className="pcard">
-          <div className="pcard-top">
-            {me.avatar_url
-              ? <img className="pavatar" src={me.avatar_url} alt="" />
-              : <div className="pavatar pavatar-ph">{me.username.charAt(0).toUpperCase()}</div>}
-            <div className="pcard-id">
-              <h2 className="pname">{me.username}</h2>
-              <span className="psens-pill">{me.sensitivity}</span>
-              {me.bio && <div className="pbio">{me.bio}</div>}
-            </div>
-          </div>
-          <div className="pcard-actions">
-            <button className="pbtn" onClick={() => setShowEdit(true)}>✎ Edit profile</button>
-            <button className="pbtn" onClick={shareProfile}>↗ Share profile</button>
-            {shareMsg && <span className="share-msg">{shareMsg}</span>}
+        <div className="me-head">
+          {me.avatar_url ? <img className="pavatar" src={me.avatar_url} alt="" /> : <div className="pavatar pavatar-ph">{me.username.charAt(0).toUpperCase()}</div>}
+          <div>
+            <h2>{me.username}</h2>
+            <span className="psens-pill">{me.sensitivity}</span>
           </div>
         </div>
-
-        <div className="stat-grid">
-          <div className="stat-tile"><div className="stat-num">{reviewed.length}</div><div className="stat-lbl">Rated</div></div>
-          <div className="stat-tile"><div className="stat-num">{safe.length}</div><div className="stat-lbl">Felt safe</div></div>
-          <div className="stat-tile"><div className="stat-num">{wantPlaces.length}</div><div className="stat-lbl">Want</div></div>
-          <div className="stat-tile"><div className="stat-num">{followingN}</div><div className="stat-lbl">Following</div></div>
-          <div className="stat-tile"><div className="stat-num">{followerN}</div><div className="stat-lbl">Followers</div></div>
+        {me.bio && <p className="me-bio">{me.bio}</p>}
+        <div className="me-stats">
+          <div><b>{reviewed.length}</b> rated</div>
+          <Link href="/following"><b>{followingN}</b> following</Link>
+          <div><b>{followerN}</b> {followerN === 1 ? "follower" : "followers"}</div>
+        </div>
+        <div className="me-actions">
+          <button className="btn btn-ghost" onClick={() => setShowEdit(true)}>Edit profile</button>
+          <button className="btn btn-ghost" onClick={shareProfile}>{shareMsg || "Share profile"}</button>
         </div>
 
-        <div className="section-title">Been there</div>
-        <div className="map-toggle" style={{ marginBottom: 20 }}>
-          <button className={"overall " + (beenTab === "overall" ? "on" : "")} onClick={() => setBeenTab("overall")}>By overall</button>
-          <button className={"gf " + (beenTab === "gf" ? "on" : "")} onClick={() => setBeenTab("gf")}>GF safety</button>
+        <div className="me-tabs" role="tablist">
+          {TABS.map(([k, label, n]) => <button key={k} role="tab" aria-selected={tab === k} className={tab === k ? "on" : ""} onClick={() => setTab(k)}>{label} <small>{n}</small></button>)}
         </div>
 
-        {reviewed.length === 0
-          ? <div className="list-empty">Review a place and it lands here.</div>
-          : beenTab === "overall"
-            ? <div className="rlist">{byOverall.map((r, i) => <PlaceRow key={r.id} r={r} rank={i + 1} />)}</div>
-            : <div>
-                <SafetyGroup title="Felt safe eating here" cls="safe" items={safe} />
-                <SafetyGroup title="Felt okay eating here" cls="okay" items={okay} />
-                <SafetyGroup title="Felt unsafe eating here" cls="unsafe" items={unsafe} />
-                {noGf.length > 0 && <SafetyGroup title="No GF safety score yet" cls="okay" items={noGf} />}
-              </div>}
+        {tab === "been" && (been.length === 0
+          ? <div className="empty"><div className="big">No reviews yet.</div>Rate a place and it shows up here.<br /><br /><button className="btn btn-sage" onClick={() => router.push("/")}>Find a place to rate</button></div>
+          : <>
+              <div className="sens-chips">
+                <button className={"sens-chip " + (sortBy === "overall" ? "on" : "")} onClick={() => setSortBy("overall")}>My favorites first</button>
+                <button className={"sens-chip " + (sortBy === "gf" ? "on" : "")} onClick={() => setSortBy("gf")}>Safest first</button>
+              </div>
+              <div className="rlist">{been.map((r, i) => <PlaceCard key={r.id} r={pic(r)} rank={i + 1} safety={r.myGf} food={r.myOverall} foodLabel="You gave it" />)}</div>
+            </>)}
 
-        <div className="section-title" style={{ marginTop: 44 }}>Want to go</div>
-        {wantPlaces.length
-          ? <div className="rlist">{wantPlaces.map(r => <WantCard key={r.id} r={r} />)}</div>
-          : <div className="list-empty">Nothing saved yet — hit "Want to go" on a restaurant.</div>}
+        {tab === "want" && (wantPlaces.length === 0
+          ? <div className="empty"><div className="big">Nothing saved yet.</div>Tap Want to go on a restaurant. You'll get an alert if someone reports getting glutened there.</div>
+          : <div className="rlist">{wantPlaces.map(r => <PlaceCard key={r.id} r={pic(r)} />)}</div>)}
 
-        <div className="section-title" style={{ marginTop: 44 }}>Blocked users</div>
-        {blockedUsers.length
-          ? blockedUsers.map(u => (
-            <div key={u.id} className="person">
-              <div><div className="pname">{u.username}</div>{u.sensitivity && <div className="psens">{u.sensitivity}</div>}</div>
-              <button className="btn btn-ghost" onClick={() => unblock(u.id)}>Unblock</button>
-            </div>))
-          : <div className="list-empty">You haven't blocked anyone. Use "Block" on a review or profile to hide someone's content.</div>}
+        {tab === "lists" && <>
+          <NewList onCreate={newList} busy={busy} />
+          {listErr && <div className="err">{listErr}</div>}
+          {custom?.length === 0 && !listErr && <div className="empty"><div className="big">Make your first list.</div>Try Safe pizza or Date night, then share it with friends.</div>}
+          <div className="me-menu">{(custom || []).map(l => <Link key={l.id} href={listPath(me.id, l.id)}>{l.name}<small>{l.places.length} {l.places.length === 1 ? "place" : "places"}</small></Link>)}</div>
+        </>}
 
-        <div style={{ marginTop: 60, paddingTop: 20, borderTop: "1px solid rgba(26,23,20,.12)", display: "flex", gap: 18, alignItems: "center" }}>
-          <button className="btn-link" onClick={async () => { await signOut(); router.push("/"); router.refresh(); }}>Sign out</button>
-          <button className="btn-link" onClick={() => router.push("/privacy")}>Privacy policy</button>
-          <button className="btn-link" style={{ color: "#a33" }} onClick={() => setShowDelete(true)}>Delete account</button>
+        <h3 className="me-section">Settings</h3>
+        <div className="me-menu">
+          <Link href="/alerts">Alerts</Link>
+          <Link href="/privacy">Privacy policy</Link>
+          <button onClick={async () => { await signOut(); router.push("/"); router.refresh(); }}>Sign out</button>
+          <button className="danger" onClick={() => setShowDelete(true)}>Delete account</button>
         </div>
+        {blockedUsers.length > 0 && <>
+          <h3 className="me-section">Blocked people</h3>
+          <div className="me-menu">{blockedUsers.map(u => <div key={u.id}>{u.username}<button className="btn-link" onClick={() => unblock(u.id)}>Unblock</button></div>)}</div>
+        </>}
       </div>
 
       {showEdit && <EditProfileModal me={me} onClose={() => setShowEdit(false)} onSaved={() => { setShowEdit(false); load(); }} />}

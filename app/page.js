@@ -2,10 +2,12 @@
 import { useEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import Header from "../components/Header";
-import { fmtAvg, LastReviewed, Skeleton } from "../components/ui";
+import { PlaceCard } from "../components/PlaceCard";
+import { getBlockedIds } from "../lib/moderation";
+import { Skeleton } from "../components/ui";
 import {
   findOrCreateFromFoursquare, getMyProfile,
-  getPeople, getFollowing, follow, unfollow, getGlutenFriendly
+  getPeople, getFollowing, follow, unfollow, getGlutenFriendly, withPhotos
 } from "../lib/db";
 
 const RECENT_KEY = { restaurants: "trace_recent_rest", people: "trace_recent_people" };
@@ -58,7 +60,7 @@ export default function SearchPage() {
   const router = useRouter();
 
   useEffect(() => {
-    getGlutenFriendly().then(setSafest);
+    (async () => { const [list, blocked] = await Promise.all([getGlutenFriendly(), getBlockedIds()]); setSafest(await withPhotos(list, blocked)); })();
     getMyProfile().then(async p => { setMe(p); setChecked(true); if (p) setFollowing(await getFollowing(p.id)); });
     getPeople().then(setPeople);
   }, []);
@@ -249,20 +251,7 @@ export default function SearchPage() {
             ? <div className="empty"><div className="big">Nothing matches those filters.</div>Try turning one off or picking a longer distance.</div>
           : safest.length === 0
             ? <div className="empty"><div className="big">No places qualify yet.</div>Search for a restaurant above and be the first to rate it.</div>
-            : <div className="rlist">{(showAll ? places : places.slice(0, 10)).map(r => (
-                <div key={r.id} className="rcard" onClick={() => router.push("/restaurant/" + r.id)}>
-                  <div style={{ flex: 1 }}>
-                    <h3 className="rcard-name">{r.name}</h3>
-                    <div className="rcard-meta">{[r.neighborhood, r.cuisine, r.miles != null && r.miles.toFixed(1) + " mi"].filter(Boolean).join(" · ")}</div>
-                    {r.features.length > 0 && <div className="gf-features">{r.features.map((f, i) => <span key={i} className="gf-feat">{f}</span>)}</div>}
-                    <LastReviewed date={r.lastReviewed} />
-                  </div>
-                  <div className="rcard-scores">
-                    <div className="score-box"><div className="score-label">Overall</div><div className={"score-num overall-num " + (r.scores?.avg_overall == null ? "none" : "")}>{fmtAvg(r.scores?.avg_overall)}</div></div>
-                    <div className="score-box"><div className="score-label">GF Safety</div><div className="score-num gf-num">{fmtAvg(r.scores?.avg_gf)}</div></div>
-                  </div>
-                </div>
-              ))}</div>}
+            : <div className="rlist">{(showAll ? places : places.slice(0, 10)).map(r => <PlaceCard key={r.id} r={r} />)}</div>}
         {!showAll && places.length > 10 && <button className="btn-link" style={{ marginTop: 16 }} onClick={() => setShowAll(true)}>Show all {places.length}</button>}
       </div>
     </div>

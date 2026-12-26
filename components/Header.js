@@ -3,6 +3,7 @@ import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
 import { getMyProfile, signOut } from "../lib/db";
+import { getAlerts } from "../lib/alerts";
 
 const ICONS = {
   "/": <><circle cx="11" cy="11" r="7" /><path d="m20 20-4-4" /></>,
@@ -42,10 +43,20 @@ function ConnectionNotice() {
 export default function Header() {
   const [me, setMe] = useState(null);
   const [loaded, setLoaded] = useState(false);
+  const [unread, setUnread] = useState(0);
   const path = usePathname();
   const router = useRouter();
 
   useEffect(() => { getMyProfile().then(p => { setMe(p); setLoaded(true); }); }, [path]);
+
+  useEffect(() => {
+    if (!me) { setUnread(0); return; }
+    let live = true;
+    const clear = () => { live = false; setUnread(0); };
+    window.addEventListener("trace-alerts-read", clear);
+    if (path !== "/alerts") getAlerts(me.id).then(a => { if (live) setUnread(a.filter(x => x.unread).length); }).catch(() => {});
+    return () => { live = false; window.removeEventListener("trace-alerts-read", clear); };
+  }, [me, path]);
 
   async function handleSignOut() { await signOut(); setMe(null); router.push("/"); router.refresh(); }
 
@@ -65,6 +76,10 @@ export default function Header() {
         <h1 className="title"><Link href="/">Tra<span className="accent">ce</span></Link></h1>
         <div className="subtitle">Because the difference between safe and sorry is measured in traces. Two scores out of ten: how good, and how safe.</div>
         {loaded && !me && path !== "/login" && <Link className="masthead-signin" href="/login">Sign in</Link>}
+        {me && <Link className="bell" href="/alerts" aria-label={unread ? `Alerts, ${unread} new` : "Alerts"}>
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 16V10.500a6 6 0 0 1 12 0V16l1.500 2h-15L6 16ZM10 20.500a2 2 0 0 0 4 0" /></svg>
+          {unread > 0 && <b>{unread > 9 ? "9+" : unread}</b>}
+        </Link>}
       </header>
       <nav className="nav" aria-label="Main">
         {TABS.map(([href, label]) => (

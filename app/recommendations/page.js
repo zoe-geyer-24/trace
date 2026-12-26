@@ -2,8 +2,10 @@
 import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import Header from "../../components/Header";
-import { fmtAvg, GlutenWarning, Skeleton } from "../../components/ui";
-import { getMyProfile, getRestaurants, getMyReviewedPlaces, getRecommendations } from "../../lib/db";
+import { Skeleton } from "../../components/ui";
+import { PlaceCard } from "../../components/PlaceCard";
+import { getBlockedIds } from "../../lib/moderation";
+import { getMyProfile, getRestaurants, getMyReviewedPlaces, getRecommendations, withPhotos } from "../../lib/db";
 
 const UNLOCK_AT = 7;
 
@@ -22,7 +24,8 @@ export default function RecommendationsPage() {
       setRatedCount(reviewed.length);
       if (reviewed.length >= UNLOCK_AT) {
         const all = await getRestaurants();
-        setRecs(await getRecommendations(p.id, all));
+        const r = await getRecommendations(p.id, all);
+        setRecs({ ...r, items: await withPhotos(r.items, await getBlockedIds()) });
       }
     })();
   }, []);
@@ -68,17 +71,7 @@ export default function RecommendationsPage() {
               <div className="list-head" style={{ marginTop: 0 }}>Because you like {recs.topCuisine}</div>
             )}
             <div className="rlist">
-              {recs.items.map(r => (
-                <div key={r.id} className="rcard" onClick={() => router.push("/restaurant/" + r.id)}>
-                  <div><h3 className="rcard-name">{r.name}</h3>
-                    <div className="rcard-meta">{[r.neighborhood, r.cuisine].filter(Boolean).join(" · ")}</div>
-                    <GlutenWarning scores={r.scores} /></div>
-                  <div className="rcard-scores">
-                    <div className="score-box"><div className="score-label">Overall</div><div className={"score-num overall-num " + (r.scores?.avg_overall == null ? "none" : "")}>{fmtAvg(r.scores?.avg_overall)}</div></div>
-                    <div className="score-box"><div className="score-label">GF Safety</div><div className={"score-num gf-num " + (r.scores?.avg_gf == null ? "none" : "")}>{fmtAvg(r.scores?.avg_gf)}</div></div>
-                  </div>
-                </div>
-              ))}
+              {recs.items.map(r => <PlaceCard key={r.id} r={r} />)}
             </div>
           </>
         )}
