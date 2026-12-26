@@ -21,7 +21,7 @@ export default function LoginPage() {
   const router = useRouter();
 
   async function forgot() {
-    setErr(""); setMsg("");
+    setErr(""); setMsg(""); setMode("in");
     if (!email.trim()) { setErr("Type your email above first, then tap \"Forgot your password?\" again."); return; }
     setBusy(true);
     const { error } = await sendPasswordReset(email.trim());
@@ -55,7 +55,7 @@ export default function LoginPage() {
           <div className="field"><label>Email</label><input type="email" value={email} onChange={e => setEmail(e.target.value)} /></div>
           <div className="field"><label>Password</label><input type="password" value={password} onChange={e => setPassword(e.target.value)} />
             {mode === "up" && <div className="sub">At least 6 characters. Stored securely by Supabase.</div>}
-            {mode === "in" && <button type="button" className="btn-link" style={{ marginTop: 8 }} onClick={forgot} disabled={busy}>Forgot your password?</button>}</div>
+            <button type="button" className="btn-link" style={{ marginTop: 8 }} onClick={forgot} disabled={busy}>Forgot your password?</button></div>
           {mode === "up" && <>
             <div className="field"><label>Username</label><input value={username} onChange={e => setUsername(e.target.value)} placeholder="e.g. crumbhunter" /></div>
             <div className="field"><label>Your gluten sensitivity</label>
