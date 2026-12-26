@@ -293,3 +293,10 @@ a { color:inherit; text-decoration:none; }
 }
 .header-back { margin:14px 0 0; }
 html, body { overflow-x:hidden; }
+
+/* Safety warnings, review dates, people like you */
+.last-reviewed { font-family:"Helvetica Neue",Arial,sans-serif; font-size:12px; color:#6b6052; margin-top:8px; }
+.gluten-alert { font-family:"Helvetica Neue",Arial,sans-serif; font-size:14px; line-height:1.45; color:var(--alarm); background:rgba(184,50,39,.09); border:1px solid rgba(184,50,39,.35); border-radius:4px; padding:12px 14px; margin-top:16px; }
+.like-you { border:1px solid var(--rule); border-radius:4px; padding:14px 16px; margin-top:16px; font-family:"Helvetica Neue",Arial,sans-serif; font-size:13px; line-height:1.5; color:#6b6052; }
+.like-you b { color:var(--sage); font-size:15px; }
+.like-you .bad { color:var(--alarm); font-weight:700; }

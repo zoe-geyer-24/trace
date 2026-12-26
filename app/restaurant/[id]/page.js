@@ -2,7 +2,7 @@
 import { useEffect, useState } from "react";
 import { useParams, useRouter } from "next/navigation";
 import Header from "../../../components/Header";
-import { fmtAvg } from "../../../components/ui";
+import { fmtAvg, monthYear, LastReviewed } from "../../../components/ui";
 import {
   getRestaurant, getReviewsForRestaurant, getMyProfile,
   upsertReview, deleteReview, getMyLists, toggleList, getFollowing, follow, unfollow,
@@ -20,6 +20,7 @@ export default function RestaurantPage() {
   const [lists, setLists] = useState({ want: [], been: [] });
   const [following, setFollowing] = useState([]);
   const [showReview, setShowReview] = useState(false);
+  const [shared, setShared] = useState("");
 
   async function load() {
     const r = await getRestaurant(id);
@@ -38,6 +39,28 @@ export default function RestaurantPage() {
   const ok = s.reacted_ok || 0, bad = s.reacted_bad || 0;
   const onWant = lists.want.includes(rest.id);
   const myReview = me && reviews.find(r => r.user_id === me.id);
+
+  const lastBad = reviews.find(r => r.reaction === "bad"); // reviews are newest first
+
+  // Scores from other people with the same sensitivity. Needs a few reviews to mean anything.
+  const LIKE_ME_MIN = 3;
+  const likeMe = me?.sensitivity
+    ? reviews.filter(r => r.user_id !== me.id && r.gf_safety != null && r.profiles?.sensitivity === me.sensitivity) : [];
+  const likeMeAvg = likeMe.length ? likeMe.reduce((t, r) => t + r.gf_safety, 0) / likeMe.length : null;
+  const likeMeBad = likeMe.filter(r => r.reaction === "bad").length;
+  const groupName = me?.sensitivity === "Avoiding by choice" ? "people avoiding gluten by choice" : "people with " + (me?.sensitivity || "").toLowerCase();
+
+  async function share() {
+    const url = window.location.origin + "/restaurant/" + rest.id;
+    const text = `${rest.name} on Trace` + (s.avg_gf != null ? `: GF safety ${fmtAvg(s.avg_gf)}/10, overall ${fmtAvg(s.avg_overall)}/10` : "")
+      + (bad ? ` (${bad} got glutened)` : "");
+    if (navigator.share) {
+      try { await navigator.share({ title: rest.name, text, url }); return; }
+      catch (e) { if (e.name === "AbortError") return; }
+    }
+    try { await navigator.clipboard.writeText(text + " " + url); setShared("Link copied"); setTimeout(() => setShared(""), 2500); }
+    catch { window.prompt("Copy this link:", url); }
+  }
 
   const confidence = n === 0 ? "" : n < 3
     ? `based on only ${n} review${n !== 1 ? "s" : ""} — take with a grain of salt`
@@ -81,9 +104,17 @@ export default function RestaurantPage() {
             {bad ? <span style={{ color: "var(--alarm)", fontWeight: 700 }}>{bad} got glutened</span> : null}
           </div> : null}
           {confidence && <div style={{ fontFamily: "'Helvetica Neue',Arial,sans-serif", fontSize: 12, color: "#8a7d6b", marginTop: 6 }}>{confidence}</div>}
+          <LastReviewed date={reviews[0]?.created_at} />
+          {bad > 0 && <div className="gluten-alert"><b>⚠ {bad} {bad === 1 ? "person" : "people"} reported getting glutened here</b>{lastBad ? `, most recently in a review from ${monthYear(lastBad.created_at)}` : ""}. Read the reviews before you go.</div>}
+          {me?.sensitivity && n > 0 && <div className="like-you">
+            {likeMe.length >= LIKE_ME_MIN
+              ? <><b>{fmtAvg(likeMeAvg)}/10</b> GF safety from {likeMe.length} other {groupName}{likeMeBad > 0 && <span className="bad"> · {likeMeBad} got glutened</span>}</>
+              : <>Not enough reviews from other {groupName} for a separate score yet ({likeMe.length} of {LIKE_ME_MIN}).</>}
+          </div>}
           <div className="detail-actions">
             <button className="btn btn-sage" onClick={() => me ? setShowReview(true) : router.push("/login")}>{myReview ? "Edit my review" : "+ Rate this place"}</button>
             <button className="btn btn-ghost" onClick={() => doToggleList("want", onWant)}>{onWant ? "✓ On want-to-go" : "Want to go"}</button>
+            <button className="btn btn-ghost" onClick={share}>{shared || "Share"}</button>
           </div>
         </div>
 

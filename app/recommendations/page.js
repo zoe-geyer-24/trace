@@ -2,7 +2,7 @@
 import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import Header from "../../components/Header";
-import { fmtAvg } from "../../components/ui";
+import { fmtAvg, GlutenWarning } from "../../components/ui";
 import { getMyProfile, getRestaurants, getMyReviewedPlaces, getRecommendations } from "../../lib/db";
 
 const UNLOCK_AT = 7;
@@ -71,7 +71,8 @@ export default function RecommendationsPage() {
               {recs.items.map(r => (
                 <div key={r.id} className="rcard" onClick={() => router.push("/restaurant/" + r.id)}>
                   <div><h3 className="rcard-name">{r.name}</h3>
-                    <div className="rcard-meta">{[r.neighborhood, r.cuisine].filter(Boolean).join(" · ")}</div></div>
+                    <div className="rcard-meta">{[r.neighborhood, r.cuisine].filter(Boolean).join(" · ")}</div>
+                    <GlutenWarning scores={r.scores} /></div>
                   <div className="rcard-scores">
                     <div className="score-box"><div className="score-label">Overall</div><div className={"score-num overall-num " + (r.scores?.avg_overall == null ? "none" : "")}>{fmtAvg(r.scores?.avg_overall)}</div></div>
                     <div className="score-box"><div className="score-label">GF Safety</div><div className={"score-num gf-num " + (r.scores?.avg_gf == null ? "none" : "")}>{fmtAvg(r.scores?.avg_gf)}</div></div>
