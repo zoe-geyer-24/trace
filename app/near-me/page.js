@@ -2,8 +2,10 @@
 import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import Header from "../../components/Header";
-import { GlutenWarning } from "../../components/ui";
-import { getRestaurants } from "../../lib/db";
+import { Skeleton } from "../../components/ui";
+import { PlaceCard } from "../../components/PlaceCard";
+import { getBlockedIds } from "../../lib/moderation";
+import { getRestaurants, withPhotos } from "../../lib/db";
 
 export default function NearMePage() {
   const [status, setStatus] = useState("locating");
@@ -14,7 +16,7 @@ export default function NearMePage() {
     (async () => {
       const rests = await getRestaurants();
       if (!navigator.geolocation) { setStatus("error"); return; }
-      navigator.geolocation.getCurrentPosition(pos => {
+      navigator.geolocation.getCurrentPosition(async pos => {
         const { latitude, longitude } = pos.coords;
         const dist = (la, ln) => {
           const toRad = d => d * Math.PI / 180, R = 3958.8;
@@ -30,10 +32,10 @@ export default function NearMePage() {
             _dist: dist(r.lat, r.lng),
             _combined: (Number(r.scores.avg_gf) * 0.5) + (Number(r.scores.avg_overall) * 0.5)
           }))
-          .filter(r => r._dist <= 2)
+          .filter(r => r._dist <= 2 && r.scores.avg_gf >= 7 && !r.scores.reacted_bad)
           .sort((a, b) => b._combined - a._combined)
           .slice(0, 5);
-        setBest(items);
+        setBest(await withPhotos(items.map(r => ({ ...r, miles: r._dist })), await getBlockedIds()));
         setStatus("ready");
       }, () => setStatus("denied"));
     })();
@@ -48,41 +50,18 @@ export default function NearMePage() {
         <div className="near-hero">
           <div className="near-eyebrow">Within two miles of you</div>
           <h2 className="near-title">The best places near you</h2>
-          <div className="near-sub">Ranked on food and celiac safety, weighted equally.</div>
+          <div className="near-sub">Safety score of 7 or higher and no glutening reports, ranked on food and safety together.</div>
         </div>
 
-        {status === "locating" && <div className="loading">Finding you…</div>}
+        {status === "locating" && <Skeleton rows={3} />}
         {status === "denied" && <div className="empty"><div className="big">Location blocked.</div>Trace needs your location to find nearby places. Allow it in your browser settings and reload.</div>}
         {status === "error" && <div className="empty"><div className="big">Location unavailable.</div>Your browser doesn't support location.</div>}
 
         {status === "ready" && (
           best.length === 0
-            ? <div className="empty"><div className="big">Nothing rated near you yet.</div>No reviewed places within 2 miles. Search a restaurant nearby and be the first to rate it.</div>
+            ? <div className="empty"><div className="big">Nothing safe enough near you yet.</div>No places within 2 miles have a safety score of 7 or higher with no glutening reports. Search a restaurant nearby and be the first to rate it.</div>
             : <div className="near-list">
-                {best.map((r, i) => (
-                  <div key={r.id} className="near-card" onClick={() => router.push("/restaurant/" + r.id)}>
-                    <div className="near-rank">{i + 1}</div>
-                    <div className="near-body">
-                      <h3 className="near-name">{r.name}</h3>
-                      <div className="near-meta">
-                        {[r.neighborhood, r.cuisine].filter(Boolean).join(" · ")}
-                        {(r.neighborhood || r.cuisine) && " · "}
-                        <span className="near-dist">{r._dist.toFixed(1)} mi away</span>
-                      </div>
-                      <GlutenWarning scores={r.scores} />
-                    </div>
-                    <div className="near-scores">
-                      <div className="score-box">
-                        <div className="score-label">GF Safety</div>
-                        <div className="score-num gf-num">{Math.round(r.scores.avg_gf * 10) / 10}<span className="of">/10</span></div>
-                      </div>
-                      <div className="score-box">
-                        <div className="score-label">Overall</div>
-                        <div className="score-num overall-num">{Math.round(r.scores.avg_overall * 10) / 10}<span className="of">/10</span></div>
-                      </div>
-                    </div>
-                  </div>
-                ))}
+                {best.map((r, i) => <PlaceCard key={r.id} r={r} rank={i + 1} />)}
               </div>
         )}
       </div>

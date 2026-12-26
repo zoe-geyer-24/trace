@@ -2,10 +2,12 @@
 import { useEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import Header from "../components/Header";
-import { fmtAvg, LastReviewed } from "../components/ui";
+import { PlaceCard } from "../components/PlaceCard";
+import { getBlockedIds } from "../lib/moderation";
+import { Skeleton } from "../components/ui";
 import {
   findOrCreateFromFoursquare, getMyProfile,
-  getPeople, getFollowing, follow, unfollow, getGlutenFriendly
+  getPeople, getFollowing, follow, unfollow, getGlutenFriendly, withPhotos
 } from "../lib/db";
 
 const RECENT_KEY = { restaurants: "trace_recent_rest", people: "trace_recent_people" };
@@ -33,6 +35,7 @@ function milesBetween(a, b) {
 
 export default function SearchPage() {
   const [me, setMe] = useState(null);
+  const [checked, setChecked] = useState(false);
   const [people, setPeople] = useState([]);
   const [following, setFollowing] = useState([]);
   const [safest, setSafest] = useState(null);
@@ -48,6 +51,7 @@ export default function SearchPage() {
   const [term, setTerm] = useState("");
   const [fsqResults, setFsqResults] = useState([]);
   const [searching, setSearching] = useState(false);
+  const [searchFailed, setSearchFailed] = useState(false);
   const [recents, setRecents] = useState([]);
   const [sensFilter, setSensFilter] = useState("All");
   const [loc, setLoc] = useState(null); // rough location, only kept in memory
@@ -56,8 +60,8 @@ export default function SearchPage() {
   const router = useRouter();
 
   useEffect(() => {
-    getGlutenFriendly().then(setSafest);
-    getMyProfile().then(async p => { setMe(p); if (p) setFollowing(await getFollowing(p.id)); });
+    (async () => { const [list, blocked] = await Promise.all([getGlutenFriendly(), getBlockedIds()]); setSafest(await withPhotos(list, blocked)); })();
+    getMyProfile().then(async p => { setMe(p); setChecked(true); if (p) setFollowing(await getFollowing(p.id)); });
     getPeople().then(setPeople);
   }, []);
 
@@ -72,7 +76,8 @@ export default function SearchPage() {
         const res = await fetch("/api/search?q=" + encodeURIComponent(term) + (loc && nearMe ? "&lat=" + loc.lat + "&lng=" + loc.lng : ""));
         const data = await res.json();
         setFsqResults(data.results || []);
-      } catch { setFsqResults([]); }
+        setSearchFailed(!!data.error);
+      } catch { setFsqResults([]); setSearchFailed(true); }
       setSearching(false);
     }, 300);
   }, [term, smode, loc, nearMe]);
@@ -186,8 +191,8 @@ export default function SearchPage() {
             </>
           ) : smode === "restaurants" ? (
             <>
-              {searching && <div className="loading">Searching…</div>}
-              {!searching && fsqResults.length === 0 && <div className="list-empty">No matches found.</div>}
+              {searching && <Skeleton rows={3} />}
+              {!searching && fsqResults.length === 0 && <div className="list-empty">{searchFailed ? "Search isn't working right now. Check your connection and try again." : "No matches found. Check the spelling or try a shorter name."}</div>}
               <div className="rlist">
                 {fsqResults.map(p => (
                   <div key={p.fsq_id} className="rcard" onClick={() => pickPlace(p)}>
@@ -226,6 +231,12 @@ export default function SearchPage() {
           Search restaurants or people…
         </div>
 
+        {checked && !me && <div className="welcome">
+          <h2>Find food you can trust</h2>
+          <p>Every restaurant gets two scores from people who avoid gluten: how good it is, and how safe it is.</p>
+          <div><button className="btn btn-sage" onClick={() => router.push("/login?new=1")}>Create account</button>
+            <button className="btn btn-ghost" onClick={() => router.push("/login")}>Sign in</button></div>
+        </div>}
         <div className="list-head" style={{ marginTop: 0 }}>Safest places</div>
         <div className="sub" style={{ marginBottom: 16 }}>Rated 8 or higher for gluten safety, with no reports of anyone getting glutened.</div>
         <div className="sens-chips">
@@ -235,25 +246,12 @@ export default function SearchPage() {
         {within && geo === "locating" && <div className="last-reviewed" style={{ marginBottom: 14 }}>Finding you…</div>}
         {within && geo === "denied" && <div className="err" style={{ marginBottom: 14 }}>Trace can't see your location, so distance isn't being filtered. Allow location in your settings, then try again.</div>}
         {safest === null
-          ? <div className="loading">Loading…</div>
+          ? <Skeleton />
           : places.length === 0 && filtering
             ? <div className="empty"><div className="big">Nothing matches those filters.</div>Try turning one off or picking a longer distance.</div>
           : safest.length === 0
             ? <div className="empty"><div className="big">No places qualify yet.</div>Search for a restaurant above and be the first to rate it.</div>
-            : <div className="rlist">{(showAll ? places : places.slice(0, 10)).map(r => (
-                <div key={r.id} className="rcard" onClick={() => router.push("/restaurant/" + r.id)}>
-                  <div style={{ flex: 1 }}>
-                    <h3 className="rcard-name">{r.name}</h3>
-                    <div className="rcard-meta">{[r.neighborhood, r.cuisine, r.miles != null && r.miles.toFixed(1) + " mi"].filter(Boolean).join(" · ")}</div>
-                    {r.features.length > 0 && <div className="gf-features">{r.features.map((f, i) => <span key={i} className="gf-feat">{f}</span>)}</div>}
-                    <LastReviewed date={r.lastReviewed} />
-                  </div>
-                  <div className="rcard-scores">
-                    <div className="score-box"><div className="score-label">Overall</div><div className={"score-num overall-num " + (r.scores?.avg_overall == null ? "none" : "")}>{fmtAvg(r.scores?.avg_overall)}</div></div>
-                    <div className="score-box"><div className="score-label">GF Safety</div><div className="score-num gf-num">{fmtAvg(r.scores?.avg_gf)}</div></div>
-                  </div>
-                </div>
-              ))}</div>}
+            : <div className="rlist">{(showAll ? places : places.slice(0, 10)).map(r => <PlaceCard key={r.id} r={r} />)}</div>}
         {!showAll && places.length > 10 && <button className="btn-link" style={{ marginTop: 16 }} onClick={() => setShowAll(true)}>Show all {places.length}</button>}
       </div>
     </div>

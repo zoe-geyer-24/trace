@@ -43,3 +43,12 @@ export function GlutenWarning({ scores }) {
   if (!bad) return null;
   return <div className="react-line"><span className="bad">⚠ {bad} {bad === 1 ? "person" : "people"} got glutened here</span></div>;
 }
+
+// Placeholder cards shown while places load.
+export function Skeleton({ rows = 4 }) {
+  return (
+    <div className="rlist" role="status" aria-label="Loading">
+      {[...Array(rows)].map((_, i) => <div key={i} className="skeleton"><i /><i /></div>)}
+    </div>
+  );
+}

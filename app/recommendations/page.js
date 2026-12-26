@@ -2,8 +2,10 @@
 import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import Header from "../../components/Header";
-import { fmtAvg, GlutenWarning } from "../../components/ui";
-import { getMyProfile, getRestaurants, getMyReviewedPlaces, getRecommendations } from "../../lib/db";
+import { Skeleton } from "../../components/ui";
+import { PlaceCard } from "../../components/PlaceCard";
+import { getBlockedIds } from "../../lib/moderation";
+import { getMyProfile, getRestaurants, getMyReviewedPlaces, getRecommendations, withPhotos } from "../../lib/db";
 
 const UNLOCK_AT = 7;
 
@@ -22,7 +24,8 @@ export default function RecommendationsPage() {
       setRatedCount(reviewed.length);
       if (reviewed.length >= UNLOCK_AT) {
         const all = await getRestaurants();
-        setRecs(await getRecommendations(p.id, all));
+        const r = await getRecommendations(p.id, all);
+        setRecs({ ...r, items: await withPhotos(r.items, await getBlockedIds()) });
       }
     })();
   }, []);
@@ -59,26 +62,16 @@ export default function RecommendationsPage() {
             <button className="btn btn-sage" style={{ marginTop: 18 }} onClick={() => router.push("/")}>Find places to rate</button>
           </div>
         ) : recs === null ? (
-          <div className="loading">Finding your picks…</div>
+          <Skeleton />
         ) : recs.items.length === 0 ? (
-          <div className="empty"><div className="big">Nothing new to suggest yet.</div>You've rated most of what's in Trace. As more places get added, we'll surface fresh picks.</div>
+          <div className="empty"><div className="big">Nothing new to suggest yet.</div>We only suggest places scored 7 or higher for safety with no glutening reports. New picks show up as people add reviews.</div>
         ) : (
           <>
             {recs.mode === "personalized" && recs.topCuisine && (
               <div className="list-head" style={{ marginTop: 0 }}>Because you like {recs.topCuisine}</div>
             )}
             <div className="rlist">
-              {recs.items.map(r => (
-                <div key={r.id} className="rcard" onClick={() => router.push("/restaurant/" + r.id)}>
-                  <div><h3 className="rcard-name">{r.name}</h3>
-                    <div className="rcard-meta">{[r.neighborhood, r.cuisine].filter(Boolean).join(" · ")}</div>
-                    <GlutenWarning scores={r.scores} /></div>
-                  <div className="rcard-scores">
-                    <div className="score-box"><div className="score-label">Overall</div><div className={"score-num overall-num " + (r.scores?.avg_overall == null ? "none" : "")}>{fmtAvg(r.scores?.avg_overall)}</div></div>
-                    <div className="score-box"><div className="score-label">GF Safety</div><div className={"score-num gf-num " + (r.scores?.avg_gf == null ? "none" : "")}>{fmtAvg(r.scores?.avg_gf)}</div></div>
-                  </div>
-                </div>
-              ))}
+              {recs.items.map(r => <PlaceCard key={r.id} r={r} />)}
             </div>
           </>
         )}
