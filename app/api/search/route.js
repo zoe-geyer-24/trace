@@ -5,9 +5,17 @@ export async function GET(request) {
   const q = searchParams.get("q") || "";
   if (q.trim().length < 2) return Response.json({ results: [] });
 
+  if (!FOURSQUARE_KEY) return Response.json({ results: [], error: "FOURSQUARE_KEY is not set" });
+
+  // Search around the caller when they shared a location, otherwise Midtown Manhattan.
+  const lat = parseFloat(searchParams.get("lat"));
+  const lng = parseFloat(searchParams.get("lng"));
+  const hasLoc = Math.abs(lat) <= 90 && Math.abs(lng) <= 180;
+  const ll = hasLoc ? lat.toFixed(2) + "," + lng.toFixed(2) : "40.7580,-73.9855";
+
   const url = "https://places-api.foursquare.com/places/search"
     + "?query=" + encodeURIComponent(q)
-    + "&ll=40.7580,-73.9855"
+    + "&ll=" + encodeURIComponent(ll)
     + "&radius=20000"
     + "&limit=8";
 

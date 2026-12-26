@@ -172,7 +172,7 @@ function ReviewCard({ r, me, following, onFollow, onDelete, onBlocked }) {
 
 function ReviewModal({ rest, me, existing, onClose, onSaved }) {
   const [step, setStep] = useState("form");
-  const [gf, setGf] = useState(existing?.gf_safety ?? 8);
+  const [gf, setGf] = useState(existing?.gf_safety ?? "");
   const [reaction, setReaction] = useState(existing?.reaction ?? "");
   const [ordered, setOrdered] = useState(existing?.ordered ?? "");
   const [photoUrl, setPhotoUrl] = useState(existing?.photo_url ?? "");
@@ -210,6 +210,7 @@ function ReviewModal({ rest, me, existing, onClose, onSaved }) {
 
   // Move from the form to the sentiment step (after validating GF).
   function goToSentiment() {
+    if (gf === "") { setErr("Choose a GF safety score first."); return; }
     setErr("");
     setStep("sentiment");
   }
@@ -327,7 +328,7 @@ function ReviewModal({ rest, me, existing, onClose, onSaved }) {
 
         <div className="field">
           <label>GF safety (0–10)</label>
-          <select value={gf} onChange={e => setGf(e.target.value)}>{[...Array(11)].map((_, i) => <option key={i} value={10 - i}>{10 - i}</option>)}</select>
+          <select value={gf} onChange={e => setGf(e.target.value)}><option value="" disabled>Choose a score…</option>{[...Array(11)].map((_, i) => <option key={i} value={10 - i}>{10 - i}</option>)}</select>
         </div>
 
         <div className="field">

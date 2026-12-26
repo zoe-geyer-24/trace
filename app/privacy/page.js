@@ -32,7 +32,9 @@ export default function PrivacyPage() {
           We don't sell your data, we don't share it with advertisers, and we don't
           use it for tracking across other apps or websites. We don't collect your
           precise location — if you use a "near me" feature, your location is used
-          on your device to run the search and isn't stored.
+          on your device to find places and isn't stored. If you allow location when
+          searching for restaurants, we send only a rounded, approximate location to
+          Foursquare to find nearby results, and we don't store it.
         </p>
 
         <h3 style={H}>Where it lives</h3>

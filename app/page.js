@@ -20,8 +20,6 @@ function saveRecent(mode, term) {
 }
 
 const CATS = [
-  { key: "trending", label: "Trending" },
-  { key: "featured", label: "Featured lists" },
   { key: "friends", label: "Friends' recs" },
   { key: "gf", label: "Gluten friendly" },
 ];
@@ -45,6 +43,8 @@ export default function BrowsePage() {
   const [searching, setSearching] = useState(false);
   const [recents, setRecents] = useState([]);
   const [sensFilter, setSensFilter] = useState("All");
+  const [loc, setLoc] = useState(null); // rough location, only kept in memory
+  const [nearMe, setNearMe] = useState(true);
   const debounceRef = useRef(null);
   const router = useRouter();
 
@@ -62,13 +62,13 @@ export default function BrowsePage() {
     setSearching(true);
     debounceRef.current = setTimeout(async () => {
       try {
-        const res = await fetch("/api/search?q=" + encodeURIComponent(term));
+        const res = await fetch("/api/search?q=" + encodeURIComponent(term) + (loc && nearMe ? "&lat=" + loc.lat + "&lng=" + loc.lng : ""));
         const data = await res.json();
         setFsqResults(data.results || []);
       } catch { setFsqResults([]); }
       setSearching(false);
     }, 300);
-  }, [term, smode]);
+  }, [term, smode, loc, nearMe]);
 
   async function pickCat(key) {
     if (cat === key) { setCat(null); return; }
@@ -90,7 +90,16 @@ export default function BrowsePage() {
     setFollowing(await getFollowing(me.id));
   }
 
-  function openSearch() { setSearchOpen(true); setSmode("restaurants"); setTerm(""); setFsqResults([]); }
+  // Rounded to about half a mile: close enough for search, not a precise position.
+  function locate() {
+    if (loc || !navigator.geolocation) return;
+    navigator.geolocation.getCurrentPosition(
+      pos => setLoc({ lat: pos.coords.latitude.toFixed(2), lng: pos.coords.longitude.toFixed(2) }),
+      () => {}, { timeout: 8000, maximumAge: 600000 }
+    );
+  }
+
+  function openSearch() { locate(); setSearchOpen(true); setSmode("restaurants"); setTerm(""); setFsqResults([]); }
   function closeSearch() { setSearchOpen(false); setTerm(""); setFsqResults([]); }
 
   const rated = rests.filter(r => r.scores && r.scores.review_count > 0);
@@ -168,12 +177,7 @@ export default function BrowsePage() {
           ))}</div>
         : <div className="list-empty">Follow some people who review places, and their top picks show up here.</div>;
     }
-    return (
-      <div className="empty" style={{ padding: "40px 20px" }}>
-        <div className="big">{cat === "trending" ? "Trending is coming soon." : "Featured lists are coming soon."}</div>
-        {cat === "trending" ? "Once more people are reviewing, you'll see what's hot right now." : "Curated guides from the community are on the way."}
-      </div>
-    );
+    return null;
   }
 
   // ---- SEARCH TAKEOVER ----
@@ -184,7 +188,7 @@ export default function BrowsePage() {
         <div className="view">
           <div className="search-head">
             <input autoFocus className="search" style={{ flex: 1 }} value={term} onChange={e => setTerm(e.target.value)}
-              placeholder={smode === "restaurants" ? "Search NYC restaurants…" : "Search people…"} />
+              placeholder={smode === "restaurants" ? "Search restaurants…" : "Search people…"} />
             <button className="btn-link" onClick={closeSearch}>Cancel</button>
           </div>
 
@@ -192,6 +196,13 @@ export default function BrowsePage() {
             <button className={"gf " + (smode === "restaurants" ? "on" : "")} onClick={() => setSmode("restaurants")}>Restaurants</button>
             <button className={"overall " + (smode === "people" ? "on" : "")} onClick={() => setSmode("people")}>People</button>
           </div>
+
+          {smode === "restaurants" && (
+            <div className="sub" style={{ marginBottom: 16 }}>
+              {loc && nearMe ? "Searching near you. " : "Searching in NYC. "}
+              {loc && <button className="btn-link" onClick={() => setNearMe(!nearMe)}>{nearMe ? "Search NYC instead" : "Search near me"}</button>}
+            </div>
+          )}
 
           {smode === "people" && (
             <div className="sens-chips">
