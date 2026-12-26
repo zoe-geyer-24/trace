@@ -2,7 +2,7 @@
 import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import Header from "../../components/Header";
-import { fmtAvg, GlutenWarning } from "../../components/ui";
+import { fmtAvg, GlutenWarning, Skeleton } from "../../components/ui";
 import { getMyProfile, getRestaurants, getMyReviewedPlaces, getRecommendations } from "../../lib/db";
 
 const UNLOCK_AT = 7;
@@ -59,9 +59,9 @@ export default function RecommendationsPage() {
             <button className="btn btn-sage" style={{ marginTop: 18 }} onClick={() => router.push("/")}>Find places to rate</button>
           </div>
         ) : recs === null ? (
-          <div className="loading">Finding your picks…</div>
+          <Skeleton />
         ) : recs.items.length === 0 ? (
-          <div className="empty"><div className="big">Nothing new to suggest yet.</div>You've rated most of what's in Trace. As more places get added, we'll surface fresh picks.</div>
+          <div className="empty"><div className="big">Nothing new to suggest yet.</div>We only suggest places scored 7 or higher for safety with no glutening reports. New picks show up as people add reviews.</div>
         ) : (
           <>
             {recs.mode === "personalized" && recs.topCuisine && (

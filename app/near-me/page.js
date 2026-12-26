@@ -2,7 +2,7 @@
 import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import Header from "../../components/Header";
-import { GlutenWarning } from "../../components/ui";
+import { GlutenWarning, Skeleton } from "../../components/ui";
 import { getRestaurants } from "../../lib/db";
 
 export default function NearMePage() {
@@ -30,7 +30,7 @@ export default function NearMePage() {
             _dist: dist(r.lat, r.lng),
             _combined: (Number(r.scores.avg_gf) * 0.5) + (Number(r.scores.avg_overall) * 0.5)
           }))
-          .filter(r => r._dist <= 2)
+          .filter(r => r._dist <= 2 && r.scores.avg_gf >= 7)
           .sort((a, b) => b._combined - a._combined)
           .slice(0, 5);
         setBest(items);
@@ -48,16 +48,16 @@ export default function NearMePage() {
         <div className="near-hero">
           <div className="near-eyebrow">Within two miles of you</div>
           <h2 className="near-title">The best places near you</h2>
-          <div className="near-sub">Ranked on food and celiac safety, weighted equally.</div>
+          <div className="near-sub">Safety score of 7 or higher, ranked on food and safety together.</div>
         </div>
 
-        {status === "locating" && <div className="loading">Finding you…</div>}
+        {status === "locating" && <Skeleton rows={3} />}
         {status === "denied" && <div className="empty"><div className="big">Location blocked.</div>Trace needs your location to find nearby places. Allow it in your browser settings and reload.</div>}
         {status === "error" && <div className="empty"><div className="big">Location unavailable.</div>Your browser doesn't support location.</div>}
 
         {status === "ready" && (
           best.length === 0
-            ? <div className="empty"><div className="big">Nothing rated near you yet.</div>No reviewed places within 2 miles. Search a restaurant nearby and be the first to rate it.</div>
+            ? <div className="empty"><div className="big">Nothing safe enough near you yet.</div>No places within 2 miles have a safety score of 7 or higher. Search a restaurant nearby and be the first to rate it.</div>
             : <div className="near-list">
                 {best.map((r, i) => (
                   <div key={r.id} className="near-card" onClick={() => router.push("/restaurant/" + r.id)}>

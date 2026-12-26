@@ -1,5 +1,5 @@
 "use client";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import Header from "../../components/Header";
 import { signUp, signIn, sendPasswordReset } from "../../lib/db";
@@ -10,7 +10,7 @@ const SENSITIVITIES = [
 ];
 
 export default function LoginPage() {
-  const [mode, setMode] = useState("up");
+  const [mode, setMode] = useState("in");
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [username, setUsername] = useState("");
@@ -19,6 +19,8 @@ export default function LoginPage() {
   const [busy, setBusy] = useState(false);
   const [msg, setMsg] = useState("");
   const router = useRouter();
+
+  useEffect(() => { if (new URLSearchParams(window.location.search).has("new")) setMode("up"); }, []);
 
   async function forgot() {
     setErr(""); setMsg(""); setMode("in");
@@ -30,7 +32,8 @@ export default function LoginPage() {
     setMsg("Check your email for a link to reset your password.");
   }
 
-  async function submit() {
+  async function submit(e) {
+    e.preventDefault();
     setErr(""); setBusy(true);
     if (!email || !password) { setErr("Email and password are required."); setBusy(false); return; }
     if (mode === "up") {
@@ -49,15 +52,15 @@ export default function LoginPage() {
     <div className="wrap">
       <Header />
       <div className="auth-page">
-        <div className="modal" style={{ boxShadow: "0 2px 0 var(--shadow)", border: "1px solid var(--rule)" }}>
+        <form className="modal" onSubmit={submit} noValidate style={{ boxShadow: "0 2px 0 var(--shadow)", border: "1px solid var(--rule)" }}>
           <h2>{mode === "up" ? "Create your account" : "Sign in"}</h2>
           <div className="hint">So your reviews are tied to you and other celiacs know your sensitivity.</div>
-          <div className="field"><label>Email</label><input type="email" value={email} onChange={e => setEmail(e.target.value)} /></div>
-          <div className="field"><label>Password</label><input type="password" value={password} onChange={e => setPassword(e.target.value)} />
+          <div className="field"><label>Email</label><input type="email" name="email" autoComplete="email" autoCapitalize="none" value={email} onChange={e => setEmail(e.target.value)} /></div>
+          <div className="field"><label>Password</label><input type="password" name="password" autoComplete={mode === "up" ? "new-password" : "current-password"} value={password} onChange={e => setPassword(e.target.value)} />
             {mode === "up" && <div className="sub">At least 6 characters. Stored securely by Supabase.</div>}
             <button type="button" className="btn-link" style={{ marginTop: 8 }} onClick={forgot} disabled={busy}>Forgot your password?</button></div>
           {mode === "up" && <>
-            <div className="field"><label>Username</label><input value={username} onChange={e => setUsername(e.target.value)} placeholder="e.g. crumbhunter" /></div>
+            <div className="field"><label>Username</label><input autoCapitalize="none" autoCorrect="off" value={username} onChange={e => setUsername(e.target.value)} placeholder="e.g. crumbhunter" /></div>
             <div className="field"><label>Your gluten sensitivity</label>
               <select value={sensitivity} onChange={e => setSensitivity(e.target.value)}>
                 {SENSITIVITIES.map(s => <option key={s} value={s}>{s}</option>)}
@@ -69,14 +72,14 @@ export default function LoginPage() {
           {err && <div className="err">{err}</div>}
           {msg && <div className="sub" style={{ marginTop: 8, color: "var(--rye-deep)" }}>{msg}</div>}
           <div className="modal-actions">
-            <button className="btn btn-ghost" onClick={() => { setMode(mode === "up" ? "in" : "up"); setErr(""); setMsg(""); }}>
+            <button type="button" className="btn btn-ghost" onClick={() => { setMode(mode === "up" ? "in" : "up"); setErr(""); setMsg(""); }}>
               {mode === "up" ? "I already have an account" : "Create one instead"}
             </button>
-            <button className="btn btn-sage" onClick={submit} disabled={busy}>
+            <button type="submit" className="btn btn-sage" disabled={busy}>
               {busy ? "…" : (mode === "up" ? "Create account" : "Sign in")}
             </button>
           </div>
-        </div>
+        </form>
       </div>
     </div>
   );

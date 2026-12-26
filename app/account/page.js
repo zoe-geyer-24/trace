@@ -6,7 +6,7 @@ import { fmtAvg } from "../../components/ui";
 import {
   getMyProfile, getMyLists, getFollowing, getFollowerCount,
   getRestaurants, uploadAvatar, updateProfile, getMyReviewedPlaces,
-  deleteMyAccount, getAllProfiles
+  deleteMyAccount, getAllProfiles, signOut
 } from "../../lib/db";
 import { getBlockedIds, unblockUser } from "../../lib/moderation";
 
@@ -70,7 +70,7 @@ export default function AccountPage() {
   if (loaded && !me) return (
     <div className="wrap"><Header />
       <div className="empty"><div className="big">You're not signed in.</div>Create an account to rate places and build your lists.<br /><br />
-        <button className="btn btn-sage" onClick={() => router.push("/login")}>Create account</button></div>
+        <button className="btn btn-sage" onClick={() => router.push("/login?new=1")}>Create account</button></div>
     </div>
   );
   if (!me) return <div className="wrap"><Header /><div className="loading">Loading…</div></div>;
@@ -184,6 +184,7 @@ export default function AccountPage() {
           : <div className="list-empty">You haven't blocked anyone. Use "Block" on a review or profile to hide someone's content.</div>}
 
         <div style={{ marginTop: 60, paddingTop: 20, borderTop: "1px solid rgba(26,23,20,.12)", display: "flex", gap: 18, alignItems: "center" }}>
+          <button className="btn-link" onClick={async () => { await signOut(); router.push("/"); router.refresh(); }}>Sign out</button>
           <button className="btn-link" onClick={() => router.push("/privacy")}>Privacy policy</button>
           <button className="btn-link" style={{ color: "#a33" }} onClick={() => setShowDelete(true)}>Delete account</button>
         </div>
