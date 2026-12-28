@@ -14,7 +14,7 @@ export function SafetyBadge({ value, bad, big, label = "Safety" }) {
   );
 }
 
-export function PlaceCard({ r, rank, note, safety, safetyLabel, foodLabel = "Overall", food, action }) {
+export function PlaceCard({ r, rank, note, safety, safetyLabel, foodLabel = "Overall", food, action, both }) {
   const router = useRouter();
   const bad = r.scores?.reacted_bad || 0;
   const overall = food !== undefined ? food : r.scores?.avg_overall;
@@ -28,14 +28,17 @@ export function PlaceCard({ r, rank, note, safety, safetyLabel, foodLabel = "Ove
       <div className="pc-body">
         <h3>{r.name}</h3>
         <div className="pc-meta">{[r.neighborhood, r.cuisine, r.miles != null && r.miles.toFixed(1) + " mi"].filter(Boolean).join(" · ")}</div>
-        {overall != null && <div className="pc-meta">{foodLabel} <b>{fmtAvg(overall)}</b>/10</div>}
+        {!both && overall != null && <div className="pc-meta">{foodLabel} <b>{fmtAvg(overall)}</b>/10</div>}
         {r.features?.length > 0 && <div className="gf-features">{r.features.map(f => <span key={f} className="gf-feat">{f}</span>)}</div>}
         {bad > 0 && <div className="react-line"><span className="bad">{bad} {bad === 1 ? "person" : "people"} got glutened here</span></div>}
         {note}
         <LastReviewed date={r.lastReviewed} />
         {action}
       </div>
-      <SafetyBadge value={safety !== undefined ? safety : r.scores?.avg_gf} bad={bad} label={safetyLabel} />
+      <div className="pc-scores">
+        <SafetyBadge value={safety !== undefined ? safety : r.scores?.avg_gf} bad={bad} label={safetyLabel} />
+        {both && <div className="safety-badge food"><span className="n">{overall == null ? "–" : fmtAvg(overall)}</span><span className="l">Overall</span></div>}
+      </div>
     </div>
   );
 }
