@@ -26,6 +26,14 @@ const SENS = ["All", "Celiac disease", "Non-celiac gluten sensitivity", "Wheat a
 const FILTERS = ["Dedicated GF kitchen", "Dedicated fryer"];
 const DISTANCES = [1, 3, 10];
 
+// Best in both: ranks by the two scores together. The list only holds places rated 8+ for safety
+// with no glutening reports, so great food can't lift an unsafe place onto it. Ties go to the safer one.
+function bestOfBoth(a, b) {
+  const total = r => Number(r.scores?.avg_gf ?? 0) + Number(r.scores?.avg_overall ?? 0);
+  return total(b) - total(a) || (b.scores?.avg_gf ?? 0) - (a.scores?.avg_gf ?? 0)
+    || (b.scores?.review_count ?? 0) - (a.scores?.review_count ?? 0);
+}
+
 function milesBetween(a, b) {
   const rad = d => d * Math.PI / 180;
   const h = Math.sin(rad(b.lat - a.lat) / 2) ** 2
@@ -60,7 +68,7 @@ export default function SearchPage() {
   const router = useRouter();
 
   useEffect(() => {
-    (async () => { const [list, blocked] = await Promise.all([getGlutenFriendly(), getBlockedIds()]); setSafest(await withPhotos(list, blocked)); })();
+    (async () => { const [list, blocked] = await Promise.all([getGlutenFriendly(), getBlockedIds()]); setSafest((await withPhotos(list, blocked)).sort(bestOfBoth)); })();
     getMyProfile().then(async p => { setMe(p); setChecked(true); if (p) setFollowing(await getFollowing(p.id)); });
     getPeople().then(setPeople);
   }, []);
@@ -237,8 +245,8 @@ export default function SearchPage() {
           <div><button className="btn btn-sage" onClick={() => router.push("/login?new=1")}>Create account</button>
             <button className="btn btn-ghost" onClick={() => router.push("/login")}>Sign in</button></div>
         </div>}
-        <div className="list-head" style={{ marginTop: 0 }}>Safest places</div>
-        <div className="sub" style={{ marginBottom: 16 }}>Rated 8 or higher for gluten safety, with no reports of anyone getting glutened.</div>
+        <div className="list-head" style={{ marginTop: 0 }}>Safest and most delicious</div>
+        <div className="sub" style={{ marginBottom: 16 }}>Best in both scores first. Every place here is rated 8 or higher for gluten safety, with no reports of anyone getting glutened.</div>
         <div className="sens-chips">
           {FILTERS.map(f => <button key={f} aria-pressed={needs.includes(f)} className={"sens-chip " + (needs.includes(f) ? "on" : "")} onClick={() => toggleNeed(f)}>{f}</button>)}
           {DISTANCES.map(d => <button key={d} aria-pressed={within === d} className={"sens-chip " + (within === d ? "on" : "")} onClick={() => pickDistance(d)}>Within {d} mi</button>)}
@@ -251,7 +259,7 @@ export default function SearchPage() {
             ? <div className="empty"><div className="big">Nothing matches those filters.</div>Try turning one off or picking a longer distance.</div>
           : safest.length === 0
             ? <div className="empty"><div className="big">No places qualify yet.</div>Search for a restaurant above and be the first to rate it.</div>
-            : <div className="rlist">{(showAll ? places : places.slice(0, 10)).map(r => <PlaceCard key={r.id} r={r} />)}</div>}
+            : <div className="rlist">{(showAll ? places : places.slice(0, 10)).map((r, i) => <PlaceCard key={r.id} r={r} rank={i + 1} both />)}</div>}
         {!showAll && places.length > 10 && <button className="btn-link" style={{ marginTop: 16 }} onClick={() => setShowAll(true)}>Show all {places.length}</button>}
       </div>
     </div>
